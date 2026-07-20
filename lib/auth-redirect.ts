@@ -1,3 +1,5 @@
+import { BASE_PATH, SITE_URL } from "@/lib/config";
+
 /** Safe post-login path: only allow same-app /admin routes. */
 export function safeNextPath(next: string | null | undefined): string {
   if (next && next.startsWith("/admin") && !next.startsWith("//")) {
@@ -7,26 +9,24 @@ export function safeNextPath(next: string | null | undefined): string {
 }
 
 /**
- * Origin for THIS app only.
- * Set NEXT_PUBLIC_SITE_URL for production (e.g. GitHub Pages URL).
- * Site URL in Supabase can stay join.lugvitc.tech for the other app —
- * this admin app must be listed under Redirect URLs.
+ * Origin for THIS app.
+ * Prefer live browser origin (localhost + booking.lugvitc.tech).
+ * Fallback: hardcoded SITE_URL.
  */
 export function appOrigin(): string {
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin;
   }
-  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "");
-  if (fromEnv) return fromEnv;
-  return "http://localhost:3000";
+  return SITE_URL;
 }
 
 /**
  * OAuth callback URL for Google sign-in.
- * With static export / GitHub Pages this is a client page, not a route handler.
+ * Allowlist under Supabase Redirect URLs, e.g.:
+ *   https://booking.lugvitc.tech/**
  */
 export function authCallbackUrl(next: string = "/admin"): string {
-  const base = process.env.NEXT_PUBLIC_BASE_PATH?.replace(/\/$/, "") ?? "";
+  const base = BASE_PATH.replace(/\/$/, "");
   const url = new URL(`${base}/auth/callback/`, `${appOrigin()}/`);
   url.searchParams.set("next", safeNextPath(next));
   return url.toString();

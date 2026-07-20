@@ -49,7 +49,7 @@ function LoginInner() {
       "Signed in, but this account is not a panelist in public.users. Ask a project owner to set role = panelist.";
   } else if (error === "config") {
     banner =
-      "Missing Supabase environment variables. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.";
+      "Supabase client failed to initialize. Check lib/config.ts constants.";
   } else if (error === "auth") {
     banner = message
       ? `Sign-in failed: ${message}`
