@@ -3,22 +3,11 @@
 import { useState, useTransition } from "react";
 import type { Applicant, Slot } from "@/lib/types/database";
 import { setApplicantSelected } from "@/lib/actions/applicants";
+import { FormDataPanel, normalizeFormdata } from "@/lib/formdata";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChevronDown, ChevronUp, Mail, Phone, Calendar } from "lucide-react";
-
-function formdataPreview(formdata: Applicant["formdata"]) {
-  if (!formdata || typeof formdata !== "object" || Array.isArray(formdata)) {
-    return null;
-  }
-  const entries = Object.entries(formdata as Record<string, unknown>).slice(
-    0,
-    8,
-  );
-  if (entries.length === 0) return null;
-  return entries;
-}
 
 export function ApplicantCard({
   applicant,
@@ -33,7 +22,7 @@ export function ApplicantCard({
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState(!!applicant.selected);
-  const fields = formdataPreview(applicant.formdata);
+  const hasFormdata = !!normalizeFormdata(applicant.formdata);
 
   function toggleSelected() {
     setError(null);
@@ -92,7 +81,7 @@ export function ApplicantCard({
           ) : null}
         </div>
 
-        {fields ? (
+        {hasFormdata ? (
           <div>
             <button
               type="button"
@@ -101,26 +90,15 @@ export function ApplicantCard({
             >
               {expanded ? (
                 <>
-                  Hide form data <ChevronUp className="h-3 w-3" />
+                  Hide details <ChevronUp className="h-3 w-3" />
                 </>
               ) : (
                 <>
-                  Show form data <ChevronDown className="h-3 w-3" />
+                  Show details <ChevronDown className="h-3 w-3" />
                 </>
               )}
             </button>
-            {expanded ? (
-              <dl className="mt-2 space-y-1.5 rounded-lg border border-border bg-black/50 p-3 text-xs">
-                {fields.map(([k, v]) => (
-                  <div key={k} className="grid grid-cols-3 gap-2">
-                    <dt className="font-medium text-muted-foreground">{k}</dt>
-                    <dd className="col-span-2 break-words text-foreground/90">
-                      {typeof v === "object" ? JSON.stringify(v) : String(v)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
+            {expanded ? <FormDataPanel formdata={applicant.formdata} /> : null}
           </div>
         ) : null}
 
