@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { userIsPanelist } from "@/lib/admin-role";
+import { getStaffRole } from "@/lib/admin-role";
+import { ensureOwnUserRow } from "@/lib/actions/users";
 import { safeNextPath } from "@/lib/auth-redirect";
 import { Loader2 } from "lucide-react";
 
 /**
  * Client OAuth callback for static export / GitHub Pages.
- * Exchanges ?code= for a session, then gates panelist access.
+ * Exchanges ?code= for a session, then gates staff access.
  */
 function CallbackInner() {
   const router = useRouter();
@@ -60,8 +61,9 @@ function CallbackInner() {
         return;
       }
 
-      setStatus("Verifying panelist access…");
-      if (!(await userIsPanelist(supabase, user))) {
+      setStatus("Verifying staff access…");
+      if (!(await getStaffRole(supabase, user))) {
+        await ensureOwnUserRow();
         await supabase.auth.signOut();
         if (!cancelled) router.replace("/login/?error=unauthorized");
         return;

@@ -1,0 +1,79 @@
+// Shared LUG Supabase schema (this app + https://github.com/lugvitc/recruitments).
+// Additive only — never `prisma migrate reset` / `db push` against the live
+// project. Apply with `pnpm db:setup` (runs supabase/schema.sql).
+//
+// Do not drop or rewrite tables owned by recruitments:
+// applicants_archive, bookedpvt, levels, stages, tg,
+// penguin_contacts, penguin_contacts_attempts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @db.Uuid
+  email     String?
+  role      String    @default("user")
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([role], map: "users_role_idx")
+  @@map("users")
+}
+
+model Applicant {
+  id                 Int       @id @default(autoincrement())
+  createdAt          DateTime? @map("created_at") @db.Timestamptz(6)
+  name               String
+  email              String
+  regno              String
+  contact            String
+  dep                String
+  formdata           Json?
+  selected           Boolean?
+  shortlisted        Boolean?
+  slotId             Int?      @map("slot")
+  shortlistedBy      String?   @map("shortlisted_by") @db.Uuid
+  shortlistedByEmail String?   @map("shortlisted_by_email")
+  shortlistedAt      DateTime? @map("shortlisted_at") @db.Timestamptz(6)
+  selectedBy         String?   @map("selected_by") @db.Uuid
+  selectedByEmail    String?   @map("selected_by_email")
+  selectedAt         DateTime? @map("selected_at") @db.Timestamptz(6)
+
+  slot  Slot?           @relation(fields: [slotId], references: [id])
+  notes ApplicantNote[]
+
+  @@index([dep], map: "applicants_dep_idx")
+  @@map("applicants")
+}
+
+model Slot {
+  id       Int    @id @default(autoincrement())
+  dep      String
+  timing   String
+  capacity Int    @default(0)
+
+  applicants Applicant[]
+
+  @@map("slots")
+}
+
+model ApplicantNote {
+  id          Int      @id @default(autoincrement())
+  applicantId Int      @map("applicant_id")
+  authorId    String?  @map("author_id") @db.Uuid
+  authorEmail String?  @map("author_email")
+  content     String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  applicant Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@index([applicantId], map: "applicant_notes_applicant_id_idx")
+  @@index([createdAt(sort: Desc)], map: "applicant_notes_created_at_idx")
+  @@map("applicant_notes")
+}

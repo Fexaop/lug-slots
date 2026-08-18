@@ -15,16 +15,19 @@ export interface Database {
           id: string;
           email: string | null;
           role: string;
+          created_at: string | null;
         };
         Insert: {
           id: string;
           email?: string | null;
           role?: string;
+          created_at?: string | null;
         };
         Update: {
           id?: string;
           email?: string | null;
           role?: string;
+          created_at?: string | null;
         };
         Relationships: [];
       };
@@ -41,19 +44,31 @@ export interface Database {
           selected: boolean | null;
           shortlisted: boolean | null;
           slot: number | null;
+          shortlisted_by: string | null;
+          shortlisted_by_email: string | null;
+          shortlisted_at: string | null;
+          selected_by: string | null;
+          selected_by_email: string | null;
+          selected_at: string | null;
         };
         Insert: {
           id?: number;
           created_at?: string | null;
           name: string;
           email: string;
-          regno: string;
-          contact: string;
-          dep: string;
+          regno?: string;
+          contact?: string;
+          dep?: string;
           formdata?: Json | null;
           selected?: boolean | null;
           shortlisted?: boolean | null;
           slot?: number | null;
+          shortlisted_by?: string | null;
+          shortlisted_by_email?: string | null;
+          shortlisted_at?: string | null;
+          selected_by?: string | null;
+          selected_by_email?: string | null;
+          selected_at?: string | null;
         };
         Update: {
           id?: number;
@@ -67,6 +82,12 @@ export interface Database {
           selected?: boolean | null;
           shortlisted?: boolean | null;
           slot?: number | null;
+          shortlisted_by?: string | null;
+          shortlisted_by_email?: string | null;
+          shortlisted_at?: string | null;
+          selected_by?: string | null;
+          selected_by_email?: string | null;
+          selected_at?: string | null;
         };
         Relationships: [
           {
@@ -99,11 +120,69 @@ export interface Database {
         };
         Relationships: [];
       };
+      applicant_notes: {
+        Row: {
+          id: number;
+          applicant_id: number;
+          author_id: string | null;
+          author_email: string | null;
+          content: string;
+          created_at: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: number;
+          applicant_id: number;
+          author_id?: string | null;
+          author_email?: string | null;
+          content: string;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: number;
+          applicant_id?: number;
+          author_id?: string | null;
+          author_email?: string | null;
+          content?: string;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "applicant_notes_applicant_id_fkey";
+            columns: ["applicant_id"];
+            isOneToOne: false;
+            referencedRelation: "applicants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
       is_panelist: {
         Args: Record<string, never>;
+        Returns: boolean;
+      };
+      is_staff: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      is_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      current_user_role: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      has_any_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      bookslot: {
+        Args: { slot_id: number; applicant: number };
         Returns: boolean;
       };
     };
@@ -114,3 +193,9 @@ export interface Database {
 
 export type Applicant = Database["public"]["Tables"]["applicants"]["Row"];
 export type Slot = Database["public"]["Tables"]["slots"]["Row"];
+export type ApplicantNote =
+  Database["public"]["Tables"]["applicant_notes"]["Row"];
+export type AppUser = Database["public"]["Tables"]["users"]["Row"];
+
+export const APPLICANT_COLUMNS =
+  "id, created_at, name, email, regno, contact, dep, formdata, selected, shortlisted, slot, shortlisted_by, shortlisted_by_email, shortlisted_at, selected_by, selected_by_email, selected_at";

@@ -33,9 +33,13 @@ jobs:
           cache: pnpm
 
       - name: Install
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: pnpm install --frozen-lockfile
 
       - name: Build static export
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: pnpm build
 
       - name: Upload Pages artifact

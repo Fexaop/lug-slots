@@ -10,9 +10,9 @@ export default function AdminLayout({
 }) {
   return (
     <RequireAdmin>
-      {(user) => (
+      {({ user }) => (
         <div className="flex min-h-full flex-1 flex-col">
-          <AdminNav email={user.email ?? "panelist"} />
+          <AdminNav email={user.email ?? "staff"} />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
             {children}
           </main>

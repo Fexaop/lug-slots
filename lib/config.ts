@@ -1,6 +1,7 @@
 /**
  * Public app constants (anon key is safe in the browser).
- * Protect data with Supabase RLS + panelist role — not by hiding this.
+ * Protect data with Supabase RLS + staff roles — not by hiding this.
+ * After changing these for a new project, run `pnpm db:setup`.
  */
 export const SUPABASE_URL = "https://thvwhbunursjkjbmzvsj.supabase.co";
 

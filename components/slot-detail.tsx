@@ -8,6 +8,7 @@ import {
   fetchSlotWithApplicants,
   type SlotWithMeta,
 } from "@/lib/data/interview";
+import type { Applicant } from "@/lib/types/database";
 import { isSlotOpenNow } from "@/lib/slot-time";
 import { ApplicantCard } from "@/components/applicant-card";
 import { Badge } from "@/components/ui/badge";
@@ -43,16 +44,17 @@ export function SlotDetail({ slotId }: { slotId: number }) {
     void load();
   }, [load]);
 
-  function handleApplicantUpdated(id: number, selected: boolean) {
+  function handleApplicantUpdated(id: number, patch: Partial<Applicant>) {
     setDetail((prev) => {
       if (!prev) return prev;
       const applicants = prev.applicants.map((a) =>
-        a.id === id ? { ...a, selected } : a,
+        a.id === id ? { ...a, ...patch } : a,
       );
       return {
         ...prev,
         applicants,
         selected_count: applicants.filter((a) => a.selected).length,
+        shortlisted_count: applicants.filter((a) => a.shortlisted).length,
       };
     });
   }
@@ -89,7 +91,8 @@ export function SlotDetail({ slotId }: { slotId: number }) {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {detail.dep} · {detail.applicants.length} booked · {seatsLeft} seats
-            left · {detail.selected_count} selected
+            left · {detail.shortlisted_count} shortlisted ·{" "}
+            {detail.selected_count} selected
           </p>
         </div>
         {live ? <Badge variant="success">Open now</Badge> : null}

@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/card";
 import { safeNextPath } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/client";
-import { userIsPanelist } from "@/lib/admin-role";
+import { getStaffRole } from "@/lib/admin-role";
+import { ensureOwnUserRow } from "@/lib/actions/users";
 import { Loader2 } from "lucide-react";
 
 function LoginInner() {
@@ -31,10 +32,11 @@ function LoginInner() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (user && (await userIsPanelist(supabase, user))) {
+      if (user && (await getStaffRole(supabase, user))) {
         if (!cancelled) router.replace(next.endsWith("/") ? next : `${next}/`);
         return;
       }
+      if (user) await ensureOwnUserRow();
       if (!cancelled) setChecking(false);
     }
     void check();
@@ -46,7 +48,7 @@ function LoginInner() {
   let banner: string | null = null;
   if (error === "unauthorized") {
     banner =
-      "Signed in, but this account is not a panelist in public.users. Ask a project owner to set role = panelist.";
+      "Signed in, but this account is not admin or panelist. Ask an admin to promote you from Users, or run pnpm db:setup --admin your@email.";
   } else if (error === "config") {
     banner =
       "Supabase client failed to initialize. Check lib/config.ts constants.";
@@ -75,7 +77,7 @@ function LoginInner() {
             Interview Admin
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Sign in with Google. Panelist-only access.
+            Sign in with Google. Admin or panelist access required.
           </p>
         </div>
 

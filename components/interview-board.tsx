@@ -35,6 +35,7 @@ import {
   LayoutGrid,
   Users,
   CheckCircle2,
+  ListChecks,
 } from "lucide-react";
 
 type Props = {
@@ -44,7 +45,7 @@ type Props = {
 };
 
 /** Board view driven by the top stat buttons (+ default day board). */
-type BoardView = "slots" | "booked" | "selected" | "no-slot";
+type BoardView = "slots" | "booked" | "shortlisted" | "selected" | "no-slot";
 
 function matchesSearch(
   a: Applicant,
@@ -128,6 +129,11 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
     [filteredApplicants],
   );
 
+  const shortlistedApplicants = useMemo(
+    () => filteredApplicants.filter((a) => a.shortlisted),
+    [filteredApplicants],
+  );
+
   const dayKeys = useMemo(() => {
     const set = new Set<string>();
     for (const s of filteredSlots) {
@@ -164,12 +170,14 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
 
   const searchPool = useMemo(() => {
     if (boardView === "booked") return bookedApplicants;
+    if (boardView === "shortlisted") return shortlistedApplicants;
     if (boardView === "selected") return selectedApplicants;
     if (boardView === "no-slot") return noSlotApplicants;
     return filteredApplicants;
   }, [
     boardView,
     bookedApplicants,
+    shortlistedApplicants,
     selectedApplicants,
     noSlotApplicants,
     filteredApplicants,
@@ -187,9 +195,9 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
     );
   }, [filteredSlots, dayFilter]);
 
-  function handleApplicantUpdated(id: number, selected: boolean) {
+  function handleApplicantUpdated(id: number, patch: Partial<Applicant>) {
     setLocalApplicants((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, selected } : a)),
+      prev.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     );
   }
 
@@ -218,9 +226,10 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
           Interview board
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Search applicants or browse slots by department and day. Click a stat
-          card to filter. Timing format: &quot;21 Jul 2026, 10:00-10:15
-          PM&quot;.
+          Search applicants or browse slots by department and day. Selected and
+          shortlisted are visible to both roles; only admins can change them.
+          Both roles can add notes. Timing format: &quot;21 Jul 2026,
+          10:00-10:15 PM&quot;.
         </p>
       </div>
 
@@ -247,7 +256,7 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
       </div>
 
       {/* Stat buttons */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <StatButton
           label="Slots"
           value={filteredSlots.length}
@@ -261,6 +270,13 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
           active={boardView === "booked"}
           icon={<Users className="h-4 w-4" />}
           onClick={() => setBoardView("booked")}
+        />
+        <StatButton
+          label="Shortlisted"
+          value={shortlistedApplicants.length}
+          active={boardView === "shortlisted"}
+          icon={<ListChecks className="h-4 w-4" />}
+          onClick={() => setBoardView("shortlisted")}
         />
         <StatButton
           label="Selected"
@@ -285,11 +301,13 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
             Search
             {boardView === "booked"
               ? " booked applicants"
-              : boardView === "selected"
-                ? " selected applicants"
-                : boardView === "no-slot"
-                  ? " applicants without a slot"
-                  : " all applicants"}
+              : boardView === "shortlisted"
+                ? " shortlisted applicants"
+                : boardView === "selected"
+                  ? " selected applicants"
+                  : boardView === "no-slot"
+                    ? " applicants without a slot"
+                    : " all applicants"}
           </Label>
           <Input
             id="search"
@@ -322,6 +340,17 @@ export function InterviewBoard({ slots, applicants, slotById }: Props) {
           {renderApplicantGrid(
             bookedApplicants,
             "No booked applicants in this filter.",
+          )}
+        </section>
+      ) : boardView === "shortlisted" ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Shortlisted ({shortlistedApplicants.length})
+            {depFilter !== "all" ? ` · ${depFilter}` : ""}
+          </h2>
+          {renderApplicantGrid(
+            shortlistedApplicants,
+            "No shortlisted applicants in this filter.",
           )}
         </section>
       ) : boardView === "selected" ? (
@@ -575,7 +604,7 @@ function SlotRow({ slot, live }: { slot: SlotWithMeta; live?: boolean }) {
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {slot.applicants.length} booked · {seatsLeft} seats left ·{" "}
-            {slot.selected_count} selected
+            {slot.shortlisted_count} shortlisted · {slot.selected_count} selected
             {slot.parsed ? ` · ${slot.parsed.timeLabel}` : null}
           </p>
         </div>

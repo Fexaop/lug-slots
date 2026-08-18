@@ -10,11 +10,14 @@ import {
 import { InterviewBoard } from "@/components/interview-board";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
+import { checkSchemaStatus } from "@/lib/schema-status";
+import Link from "next/link";
 
 export function AdminDashboard() {
   const [data, setData] = useState<InterviewBoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [schemaMessage, setSchemaMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,8 +26,14 @@ export function AdminDashboard() {
       setError(null);
       try {
         const supabase = createClient();
-        const board = await fetchInterviewBoard(supabase);
-        if (!cancelled) setData(board);
+        const [board, schema] = await Promise.all([
+          fetchInterviewBoard(supabase),
+          checkSchemaStatus(),
+        ]);
+        if (!cancelled) {
+          setData(board);
+          setSchemaMessage(schema.message);
+        }
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load data");
@@ -54,7 +63,7 @@ export function AdminDashboard() {
         <CardContent className="space-y-3 p-5">
           <Alert variant="destructive">{error ?? "Failed to load data"}</Alert>
           <p className="text-sm text-muted-foreground">
-            Check RLS: panelists need SELECT on{" "}
+            Check RLS: staff need SELECT on{" "}
             <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
               applicants
             </code>{" "}
@@ -68,10 +77,20 @@ export function AdminDashboard() {
   }
 
   return (
-    <InterviewBoard
-      slots={data.slots}
-      applicants={data.applicants}
-      slotById={data.slotById}
-    />
+    <div className="space-y-4">
+      {schemaMessage ? (
+        <Alert variant="destructive">
+          {schemaMessage}{" "}
+          <Link href="/admin/setup/" className="underline">
+            Open setup
+          </Link>
+        </Alert>
+      ) : null}
+      <InterviewBoard
+        slots={data.slots}
+        applicants={data.applicants}
+        slotById={data.slotById}
+      />
+    </div>
   );
 }

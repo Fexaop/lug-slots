@@ -1,21 +1,55 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { userIsPanelist } from "@/lib/admin-role";
+import { getStaffRole } from "@/lib/admin-role";
+import { ensureOwnUserRow } from "@/lib/actions/users";
+import type { StaffRole } from "@/lib/roles";
 import { Loader2 } from "lucide-react";
+
+export type StaffAuth = {
+  user: User;
+  role: StaffRole;
+};
+
+const StaffAuthContext = createContext<StaffAuth | null>(null);
+
+export function useStaffAuth(): StaffAuth {
+  const ctx = useContext(StaffAuthContext);
+  if (!ctx) {
+    throw new Error("useStaffAuth must be used within RequireAdmin");
+  }
+  return ctx;
+}
+
+export function useStaffAuthOptional(): StaffAuth | null {
+  return useContext(StaffAuthContext);
+}
 
 type State =
   | { status: "loading" }
-  | { status: "ready"; user: User }
+  | { status: "ready"; auth: StaffAuth }
   | { status: "denied" };
 
 /**
- * Client-side panelist gate (static export / GitHub Pages compatible).
+ * Client-side staff gate (static export / GitHub Pages compatible).
+ * Admins and panelists may enter. Selection/shortlist stays admin-only.
  */
-export function RequireAdmin({ children }: { children: (user: User) => ReactNode }) {
+export function RequireAdmin({
+  children,
+  requireAdmin = false,
+}: {
+  children: (auth: StaffAuth) => ReactNode;
+  requireAdmin?: boolean;
+}) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
 
@@ -35,15 +69,23 @@ export function RequireAdmin({ children }: { children: (user: User) => ReactNode
         return;
       }
 
-      if (!(await userIsPanelist(supabase, user))) {
-        await supabase.auth.signOut();
+      const role = await getStaffRole(supabase, user);
+      if (!role || (requireAdmin && role !== "admin")) {
+        if (!role) {
+          await ensureOwnUserRow();
+          await supabase.auth.signOut();
+        }
         if (!cancelled) {
-          router.replace("/login/?error=unauthorized");
+          router.replace(
+            role
+              ? "/admin/?error=admin-only"
+              : "/login/?error=unauthorized",
+          );
         }
         return;
       }
 
-      if (!cancelled) setState({ status: "ready", user });
+      if (!cancelled) setState({ status: "ready", auth: { user, role } });
     }
 
     void check();
@@ -58,7 +100,7 @@ export function RequireAdmin({ children }: { children: (user: User) => ReactNode
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, requireAdmin]);
 
   if (state.status === "loading") {
     return (
@@ -73,5 +115,9 @@ export function RequireAdmin({ children }: { children: (user: User) => ReactNode
 
   if (state.status !== "ready") return null;
 
-  return <>{children(state.user)}</>;
+  return (
+    <StaffAuthContext.Provider value={state.auth}>
+      {children(state.auth)}
+    </StaffAuthContext.Provider>
+  );
 }
