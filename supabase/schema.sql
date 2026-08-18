@@ -128,10 +128,45 @@ CREATE INDEX IF NOT EXISTS applicant_notes_created_at_idx
 CREATE INDEX IF NOT EXISTS users_role_idx ON public.users (role);
 CREATE INDEX IF NOT EXISTS applicants_dep_idx ON public.applicants (dep);
 
+-- Pre-assign admin/panelist by email before the person ever signs in.
+CREATE TABLE IF NOT EXISTS public.staff_emails (
+  email text PRIMARY KEY,
+  role text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid
+);
+
+ALTER TABLE public.staff_emails ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE public.staff_emails ADD COLUMN IF NOT EXISTS role text;
+ALTER TABLE public.staff_emails ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+ALTER TABLE public.staff_emails ADD COLUMN IF NOT EXISTS created_by uuid;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'staff_emails_role_check'
+  ) THEN
+    ALTER TABLE public.staff_emails
+      ADD CONSTRAINT staff_emails_role_check
+      CHECK (lower(trim(role)) IN ('admin', 'panelist'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS staff_emails_role_idx ON public.staff_emails (role);
+
 -- ---------------------------------------------------------------------------
 -- Role helpers. SECURITY DEFINER avoids users-table RLS recursion.
--- Match by auth.uid() OR email (survives public.users.id ≠ auth.users.id).
+-- Match staff_emails (pre-assigned) then public.users (signed-in).
 -- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.jwt_email()
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+$$;
 
 CREATE OR REPLACE FUNCTION public.current_user_role()
 RETURNS text
@@ -140,16 +175,27 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT u.role
-  FROM public.users u
-  WHERE u.id = auth.uid()
-     OR (
-       u.email IS NOT NULL
-       AND auth.jwt() ->> 'email' IS NOT NULL
-       AND lower(trim(u.email)) = lower(trim(auth.jwt() ->> 'email'))
-     )
-  ORDER BY CASE WHEN u.id = auth.uid() THEN 0 ELSE 1 END
-  LIMIT 1;
+  SELECT COALESCE(
+    (
+      SELECT lower(trim(s.role))
+      FROM public.staff_emails s
+      WHERE public.jwt_email() <> ''
+        AND lower(trim(s.email)) = public.jwt_email()
+      LIMIT 1
+    ),
+    (
+      SELECT lower(trim(u.role))
+      FROM public.users u
+      WHERE u.id = auth.uid()
+         OR (
+           u.email IS NOT NULL
+           AND public.jwt_email() <> ''
+           AND lower(trim(u.email)) = public.jwt_email()
+         )
+      ORDER BY CASE WHEN u.id = auth.uid() THEN 0 ELSE 1 END
+      LIMIT 1
+    )
+  );
 $$;
 
 CREATE OR REPLACE FUNCTION public.is_staff()
@@ -159,19 +205,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.users u
-    WHERE lower(trim(u.role)) IN ('admin', 'panelist')
-      AND (
-        u.id = auth.uid()
-        OR (
-          u.email IS NOT NULL
-          AND auth.jwt() ->> 'email' IS NOT NULL
-          AND lower(trim(u.email)) = lower(trim(auth.jwt() ->> 'email'))
-        )
-      )
-  );
+  SELECT public.current_user_role() IN ('admin', 'panelist');
 $$;
 
 CREATE OR REPLACE FUNCTION public.is_admin()
@@ -181,19 +215,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.users u
-    WHERE lower(trim(u.role)) = 'admin'
-      AND (
-        u.id = auth.uid()
-        OR (
-          u.email IS NOT NULL
-          AND auth.jwt() ->> 'email' IS NOT NULL
-          AND lower(trim(u.email)) = lower(trim(auth.jwt() ->> 'email'))
-        )
-      )
-  );
+  SELECT public.current_user_role() = 'admin';
 $$;
 
 CREATE OR REPLACE FUNCTION public.has_any_admin()
@@ -205,7 +227,52 @@ SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.users WHERE lower(trim(role)) = 'admin'
+  ) OR EXISTS (
+    SELECT 1 FROM public.staff_emails WHERE lower(trim(role)) = 'admin'
   );
+$$;
+
+-- Copy a pre-assigned staff_emails role onto public.users for this login.
+CREATE OR REPLACE FUNCTION public.claim_staff_role()
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  mail text;
+  assigned text;
+  uid uuid;
+BEGIN
+  uid := auth.uid();
+  mail := public.jwt_email();
+  IF uid IS NULL OR mail = '' THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT lower(trim(s.role)) INTO assigned
+  FROM public.staff_emails s
+  WHERE lower(trim(s.email)) = mail
+  LIMIT 1;
+
+  IF assigned IS NULL THEN
+    INSERT INTO public.users (id, email, role)
+    VALUES (uid, mail, 'user')
+    ON CONFLICT (id) DO UPDATE
+      SET email = EXCLUDED.email;
+    RETURN (
+      SELECT role FROM public.users WHERE id = uid LIMIT 1
+    );
+  END IF;
+
+  INSERT INTO public.users (id, email, role)
+  VALUES (uid, mail, assigned)
+  ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email,
+        role = EXCLUDED.role;
+
+  RETURN assigned;
+END;
 $$;
 
 -- Backward compatible: old policies call is_panelist(). Treat admin as staff
@@ -220,22 +287,46 @@ AS $$
   SELECT public.is_staff();
 $$;
 
+ALTER FUNCTION public.jwt_email() OWNER TO postgres;
 ALTER FUNCTION public.current_user_role() OWNER TO postgres;
 ALTER FUNCTION public.is_staff() OWNER TO postgres;
 ALTER FUNCTION public.is_admin() OWNER TO postgres;
 ALTER FUNCTION public.has_any_admin() OWNER TO postgres;
 ALTER FUNCTION public.is_panelist() OWNER TO postgres;
+ALTER FUNCTION public.claim_staff_role() OWNER TO postgres;
 
+REVOKE ALL ON FUNCTION public.jwt_email() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.current_user_role() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.is_staff() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.has_any_admin() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.is_panelist() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.claim_staff_role() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.jwt_email() TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.current_user_role() TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.is_staff() TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.has_any_admin() TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.is_panelist() TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.claim_staff_role() TO authenticated, service_role;
+
+-- True for dashboard SQL / Prisma / psql as the database owner.
+-- current_setting('role') is often 'none' for a postgres login (no SET ROLE),
+-- so we also check session_user / current_user.
+CREATE OR REPLACE FUNCTION public.is_privileged_db_role()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT
+    lower(current_user) IN ('postgres', 'supabase_admin', 'service_role')
+    OR lower(session_user) IN ('postgres', 'supabase_admin', 'service_role')
+    OR current_setting('role', true) IN ('service_role', 'postgres', 'supabase_admin');
+$$;
+
+ALTER FUNCTION public.is_privileged_db_role() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.is_privileged_db_role() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_privileged_db_role() TO postgres, service_role;
 
 -- ---------------------------------------------------------------------------
 -- Protect selection/shortlist columns. Does not remove existing UPDATE
@@ -249,12 +340,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE
-  session_role text;
 BEGIN
-  session_role := current_setting('role', true);
-
-  IF session_role IN ('service_role', 'postgres', 'supabase_admin') THEN
+  IF public.is_privileged_db_role() THEN
     RETURN NEW;
   END IF;
 
@@ -292,19 +379,30 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE
-  session_role text;
 BEGIN
-  session_role := current_setting('role', true);
-
-  IF session_role IN ('service_role', 'postgres', 'supabase_admin') THEN
+  IF public.is_privileged_db_role() THEN
     RETURN NEW;
   END IF;
 
   IF TG_OP = 'UPDATE'
      AND NEW.role IS DISTINCT FROM OLD.role
-     AND NOT public.is_admin()
   THEN
+    IF public.is_admin() THEN
+      RETURN NEW;
+    END IF;
+
+    -- First login: claim a pre-assigned staff_emails role for your own row.
+    IF NEW.id = auth.uid()
+       AND EXISTS (
+         SELECT 1
+         FROM public.staff_emails s
+         WHERE lower(trim(s.email)) = lower(trim(coalesce(NEW.email, '')))
+           AND lower(trim(s.role)) = lower(trim(NEW.role))
+       )
+    THEN
+      RETURN NEW;
+    END IF;
+
     RAISE EXCEPTION 'Only admins can change user roles'
       USING ERRCODE = '42501';
   END IF;
@@ -328,6 +426,7 @@ CREATE TRIGGER protect_user_role
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.applicants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.slots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_emails ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
@@ -377,12 +476,64 @@ CREATE POLICY users_update_own
   USING (id = (SELECT auth.uid()))
   WITH CHECK (id = (SELECT auth.uid()));
 
+CREATE POLICY users_insert_claimed_staff
+  ON public.users
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    id = (SELECT auth.uid())
+    AND EXISTS (
+      SELECT 1
+      FROM public.staff_emails s
+      WHERE lower(trim(s.email)) = lower(trim(email))
+        AND lower(trim(s.role)) = lower(trim(role))
+    )
+  );
+
 CREATE POLICY users_update_admin
   ON public.users
   FOR UPDATE
   TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
+
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT policyname
+    FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'staff_emails'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.staff_emails', r.policyname);
+  END LOOP;
+END $$;
+
+CREATE POLICY staff_emails_select_admin
+  ON public.staff_emails
+  FOR SELECT
+  TO authenticated
+  USING (public.is_admin());
+
+CREATE POLICY staff_emails_insert_admin
+  ON public.staff_emails
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY staff_emails_update_admin
+  ON public.staff_emails
+  FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY staff_emails_delete_admin
+  ON public.staff_emails
+  FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
 
 -- Applicants / slots: add policies if missing. Do not drop other
 -- policies (lugvitc/recruitments apply + bookslot).
@@ -555,6 +706,7 @@ END $$;
 GRANT USAGE ON SCHEMA public TO authenticated, anon;
 
 GRANT SELECT, INSERT, UPDATE ON public.users TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.staff_emails TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.applicants TO authenticated;
 GRANT SELECT ON public.slots TO authenticated;
 

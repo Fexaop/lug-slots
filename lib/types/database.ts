@@ -31,6 +31,27 @@ export interface Database {
         };
         Relationships: [];
       };
+      staff_emails: {
+        Row: {
+          email: string;
+          role: string;
+          created_at: string | null;
+          created_by: string | null;
+        };
+        Insert: {
+          email: string;
+          role: string;
+          created_at?: string | null;
+          created_by?: string | null;
+        };
+        Update: {
+          email?: string;
+          role?: string;
+          created_at?: string | null;
+          created_by?: string | null;
+        };
+        Relationships: [];
+      };
       applicants: {
         Row: {
           id: number;
@@ -185,6 +206,14 @@ export interface Database {
         Args: { slot_id: number; applicant: number };
         Returns: boolean;
       };
+      claim_staff_role: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      jwt_email: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -196,6 +225,7 @@ export type Slot = Database["public"]["Tables"]["slots"]["Row"];
 export type ApplicantNote =
   Database["public"]["Tables"]["applicant_notes"]["Row"];
 export type AppUser = Database["public"]["Tables"]["users"]["Row"];
+export type StaffEmail = Database["public"]["Tables"]["staff_emails"]["Row"];
 
 export const APPLICANT_COLUMNS =
   "id, created_at, name, email, regno, contact, dep, formdata, selected, shortlisted, slot, shortlisted_by, shortlisted_by_email, shortlisted_at, selected_by, selected_by_email, selected_at";

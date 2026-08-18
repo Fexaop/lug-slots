@@ -49,9 +49,8 @@ SUPABASE_DB_PASSWORD=YOUR_PASSWORD
 pnpm db:setup --admin you@example.com
 ```
 
-That runs `supabase/schema.sql` (additive) and promotes that email to
-`admin` **if** they already have a `public.users` row (they must have
-signed in once).
+That runs `supabase/schema.sql` (additive) and pre-assigns that email as
+`admin` (they do not need to have signed in yet).
 
 ### Option B — SQL editor
 
@@ -73,14 +72,17 @@ In Supabase **Authentication → URL configuration**, allow:
 - `https://booking.lugvitc.tech/**`
 - `https://booking.lugvitc.tech/auth/callback/**`
 - `http://localhost:3000/**` (local)
+- `http://localhost:3000/auth/callback/**` (local)
 
 Shared **Site URL** can stay `https://join.lugvitc.tech` for recruitments.
 
 ## 4. Use the board
 
 1. Sign in here with Google (same project as recruitments).
-2. Open **Users** and set people to `panelist` or `admin` after they have
-   signed in once.
+2. Open **Users**. Add an email as `panelist` or `admin` even if they have
+   never signed in. They get that role the first time they sign in with
+   that Google account. You can also change roles for people who already
+   signed in.
 3. Both roles use the board, see selected/shortlisted, and write notes.
    Only admins can shortlist or select.
 4. Applicants keep using recruitments to apply and book slots (`bookslot`).

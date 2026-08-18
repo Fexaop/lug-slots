@@ -4,6 +4,7 @@ export type SchemaStatus = {
   notesTable: boolean;
   attributionColumns: boolean;
   usersReadable: boolean;
+  staffEmailsTable: boolean;
   staffRpc: boolean;
   adminRpc: boolean;
   message: string | null;
@@ -16,6 +17,7 @@ export async function checkSchemaStatus(): Promise<SchemaStatus> {
     notesRes,
     attrRes,
     usersRes,
+    staffEmailsRes,
     staffRes,
     adminRes,
   ] = await Promise.all([
@@ -25,6 +27,7 @@ export async function checkSchemaStatus(): Promise<SchemaStatus> {
       .select("shortlisted_by_email, selected_by_email")
       .limit(1),
     supabase.from("users").select("id").limit(1),
+    supabase.from("staff_emails").select("email").limit(1),
     supabase.rpc("is_staff"),
     supabase.rpc("is_admin"),
   ]);
@@ -34,6 +37,11 @@ export async function checkSchemaStatus(): Promise<SchemaStatus> {
     !/could not find the table|schema cache/i.test(notesRes.error.message);
   const attributionColumns = !attrRes.error;
   const usersReadable = !usersRes.error;
+  const staffEmailsTable =
+    !staffEmailsRes.error ||
+    !/could not find the table|schema cache/i.test(
+      staffEmailsRes.error.message,
+    );
   const staffRpc = !staffRes.error;
   const adminRpc = !adminRes.error;
 
@@ -42,6 +50,7 @@ export async function checkSchemaStatus(): Promise<SchemaStatus> {
     !notesTable ||
     !attributionColumns ||
     !usersReadable ||
+    !staffEmailsTable ||
     !staffRpc ||
     !adminRpc
   ) {
@@ -53,6 +62,7 @@ export async function checkSchemaStatus(): Promise<SchemaStatus> {
     notesTable,
     attributionColumns,
     usersReadable,
+    staffEmailsTable,
     staffRpc,
     adminRpc,
     message,

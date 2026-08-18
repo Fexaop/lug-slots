@@ -3,10 +3,10 @@
  * Protect data with Supabase RLS + staff roles — not by hiding this.
  * After changing these for a new project, run `pnpm db:setup`.
  */
-export const SUPABASE_URL = "https://thvwhbunursjkjbmzvsj.supabase.co";
+export const SUPABASE_URL = "https://udursxosurnyowssacft.supabase.co";
 
 export const SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRodndoYnVudXJzamtqYm16dnNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQwOTExNDgsImV4cCI6MjA5OTY2NzE0OH0.JmQks59kF0rH_vOQbVj2egaRN-XQLQwj5FZeeyrR3eg";
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkdXJzeG9zdXJueW93c3NhY2Z0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwNDQxMTQsImV4cCI6MjEwMjYyMDExNH0.IqmDqaJOG_xuqJ3jRlzeBvCpf6prchx1IIsvA37q_u8";
 
 /** Production origin for this admin app */
 export const SITE_URL = "https://booking.lugvitc.tech";

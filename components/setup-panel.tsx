@@ -113,8 +113,8 @@ ${command}`}
             <li>Sign in here with Google (same project as recruitments).</li>
             <li>
               An admin opens <strong className="text-foreground">Users</strong>{" "}
-              and sets people to <em>panelist</em> or <em>admin</em> after they
-              have signed in once.
+              and adds emails as <em>panelist</em> or <em>admin</em> — they do
+              not need to have signed in yet.
             </li>
             <li>
               Both roles open the board, see selected/shortlisted, and write
@@ -159,6 +159,10 @@ ${command}`}
                 label="Who shortlisted / who selected columns"
               />
               <StatusLine ok={status.notesTable} label="Notes table" />
+              <StatusLine
+                ok={status.staffEmailsTable}
+                label="Pre-assigned staff emails"
+              />
             </>
           )}
         </CardContent>

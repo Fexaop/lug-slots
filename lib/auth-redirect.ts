@@ -30,8 +30,9 @@ export function appOrigin(): string {
  */
 export function authCallbackUrl(next: string = "/admin"): string {
   const base = BASE_PATH.replace(/\/$/, "");
-  // No trailing slash on path — matches common Supabase allowlist entries
-  const url = new URL(`${base}/auth/callback`, `${appOrigin()}/`);
+  // trailingSlash: true — land on /auth/callback/ so Next does not
+  // redirect and drop ?code= before we can exchange it.
+  const url = new URL(`${base}/auth/callback/`, `${appOrigin()}/`);
   url.searchParams.set("next", safeNextPath(next));
   return url.toString();
 }

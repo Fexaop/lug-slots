@@ -28,14 +28,17 @@ function CallbackInner() {
 
       if (code) {
         setStatus("Exchanging auth code…");
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) {
-          if (!cancelled) {
-            router.replace(
-              `/login/?error=auth&message=${encodeURIComponent(error.message)}`,
-            );
+        const { data: existing } = await supabase.auth.getSession();
+        if (!existing.session) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            if (!cancelled) {
+              router.replace(
+                `/login/?error=auth&message=${encodeURIComponent(error.message)}`,
+              );
+            }
+            return;
           }
-          return;
         }
       } else {
         // Already have session? or hash-based flow
@@ -62,8 +65,8 @@ function CallbackInner() {
       }
 
       setStatus("Verifying staff access…");
+      await ensureOwnUserRow();
       if (!(await getStaffRole(supabase, user))) {
-        await ensureOwnUserRow();
         await supabase.auth.signOut();
         if (!cancelled) router.replace("/login/?error=unauthorized");
         return;

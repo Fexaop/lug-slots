@@ -69,10 +69,10 @@ export function RequireAdmin({
         return;
       }
 
+      await ensureOwnUserRow();
       const role = await getStaffRole(supabase, user);
       if (!role || (requireAdmin && role !== "admin")) {
         if (!role) {
-          await ensureOwnUserRow();
           await supabase.auth.signOut();
         }
         if (!cancelled) {

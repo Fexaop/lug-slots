@@ -32,11 +32,11 @@ function LoginInner() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
+      if (user) await ensureOwnUserRow();
       if (user && (await getStaffRole(supabase, user))) {
         if (!cancelled) router.replace(next.endsWith("/") ? next : `${next}/`);
         return;
       }
-      if (user) await ensureOwnUserRow();
       if (!cancelled) setChecking(false);
     }
     void check();

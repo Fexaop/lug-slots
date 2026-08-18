@@ -25,6 +25,16 @@ model User {
   @@map("users")
 }
 
+model StaffEmail {
+  email     String    @id
+  role      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?   @map("created_by") @db.Uuid
+
+  @@index([role], map: "staff_emails_role_idx")
+  @@map("staff_emails")
+}
+
 model Applicant {
   id                 Int       @id @default(autoincrement())
   createdAt          DateTime? @map("created_at") @db.Timestamptz(6)

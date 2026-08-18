@@ -27,8 +27,12 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full dark antialiased`}
+      suppressHydrationWarning
     >
-      <body className="relative flex min-h-full flex-col bg-background text-foreground">
+      <body
+        className="relative flex min-h-full flex-col bg-background text-foreground"
+        suppressHydrationWarning
+      >
         <GridBackground />
         {children}
       </body>

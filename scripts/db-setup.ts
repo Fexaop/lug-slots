@@ -103,7 +103,11 @@ Or paste supabase/schema.sql into the Supabase SQL editor (additive, will not dr
 
 const databaseUrl = resolvedDatabaseUrl;
 
-async function applySql(url: string, sql: string) {
+async function applySql(
+  url: string,
+  sql: string,
+  adminEmail: string | null,
+): Promise<{ promoted: string | null; missingUser: string | null }> {
   const pg = await import("pg");
   const Client = pg.default?.Client ?? pg.Client;
   const client = new Client({
@@ -114,7 +118,32 @@ async function applySql(url: string, sql: string) {
   try {
     await client.query("BEGIN");
     await client.query(sql);
+
+    let promoted: string | null = null;
+    let missingUser: string | null = null;
+    if (adminEmail) {
+      await client.query(
+        `INSERT INTO public.staff_emails (email, role)
+         VALUES (lower(trim($1)), 'admin')
+         ON CONFLICT (email) DO UPDATE SET role = 'admin'`,
+        [adminEmail],
+      );
+      const result = await client.query<{ email: string | null }>(
+        `UPDATE public.users
+         SET role = 'admin'
+         WHERE lower(trim(email)) = lower(trim($1))
+         RETURNING email`,
+        [adminEmail],
+      );
+      if (result.rowCount && result.rowCount > 0) {
+        promoted = result.rows[0].email ?? adminEmail;
+      } else {
+        missingUser = adminEmail;
+      }
+    }
+
     await client.query("COMMIT");
+    return { promoted, missingUser };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -126,28 +155,25 @@ async function applySql(url: string, sql: string) {
 async function main() {
   const sql = readFileSync(schemaPath, "utf8");
   console.log("Applying supabase/schema.sql (additive, no drops)…");
-  await applySql(databaseUrl, sql);
+  const { promoted, missingUser } = await applySql(
+    databaseUrl,
+    sql,
+    bootstrapAdminEmail,
+  );
+
+  if (promoted) {
+    console.log(`Promoted ${promoted} to admin`);
+  } else if (missingUser) {
+    console.log(
+      `Pre-assigned admin for ${missingUser}. They get the role on first sign-in (no need to re-run setup).`,
+    );
+  }
 
   const prisma = new PrismaClient({
     datasources: { db: { url: databaseUrl } },
   });
 
   try {
-    if (bootstrapAdminEmail) {
-      const updated = await prisma.user.updateMany({
-        where: {
-          email: { equals: bootstrapAdminEmail, mode: "insensitive" },
-        },
-        data: { role: "admin" },
-      });
-      if (updated.count > 0) {
-        console.log(`Promoted ${bootstrapAdminEmail} to admin`);
-      } else {
-        console.log(
-          `No users row for ${bootstrapAdminEmail} yet. They must sign in once, then re-run setup.`,
-        );
-      }
-    }
 
     const [users, notes, applicants, slots] = await Promise.all([
       prisma.user.count(),
