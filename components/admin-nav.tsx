@@ -36,11 +36,6 @@ export function AdminNav({ email }: { email: string }) {
           },
         ]
       : []),
-    {
-      href: "/admin/setup/",
-      label: "How to use",
-      match: (p: string) => p.startsWith("/admin/setup"),
-    },
   ];
 
   return (
